@@ -64,6 +64,11 @@ modal token new
 
 # Create the Anthropic API key secret in Modal
 modal secret create anthropic-api-key ANTHROPIC_API_KEY=sk-ant-your-key-here
+
+# Generate a secure Bearer token for endpoint authentication
+openssl rand -hex 32
+# Copy the output, then create the Modal secret:
+modal secret create api-auth-token API_AUTH_TOKEN=<your-generated-token>
 ```
 
 ### Step 2: Deploy the Brain
@@ -83,18 +88,23 @@ modal deploy app.py
 
 ### Step 3: Test the Brain
 
+All endpoints require Bearer token authentication. Replace `YOUR_TOKEN` with the token you generated in Step 1.
+
 ```bash
 # Health check
-curl https://YOUR_USERNAME--sec-filing-brain-health.modal.run
+curl https://YOUR_USERNAME--sec-filing-brain-health.modal.run \
+  -H "Authorization: Bearer YOUR_TOKEN"
 
 # Test polling (looks for recent 8-K filings)
 curl -X POST https://YOUR_USERNAME--sec-filing-brain-analyze-filings.modal.run \
   -H "Content-Type: application/json" \
+  -H "Authorization: Bearer YOUR_TOKEN" \
   -d '{"minutes_back": 1440, "webhook_format": "discord"}'
 
 # Test single ticker analysis
 curl -X POST https://YOUR_USERNAME--sec-filing-brain-analyze-single.modal.run \
   -H "Content-Type: application/json" \
+  -H "Authorization: Bearer YOUR_TOKEN" \
   -d '{"ticker": "AAPL", "webhook_format": "discord"}'
 ```
 
@@ -110,6 +120,7 @@ curl -X POST https://YOUR_USERNAME--sec-filing-brain-analyze-single.modal.run \
 2. Set environment variables in n8n:
    - `MODAL_BRAIN_URL` = your Modal `analyze_filings` endpoint URL
    - `MODAL_BRAIN_URL_SINGLE` = your Modal `analyze_single` endpoint URL
+   - `MODAL_AUTH_TOKEN` = the Bearer token you generated in Step 1
    - `DISCORD_WEBHOOK_URL` = your Discord webhook URL
 3. Activate the workflow
 
@@ -123,13 +134,15 @@ The workflow runs every 5 minutes. To test immediately:
 
 ```
 sec-brain/
-├── app.py                  # Modal app — HTTP endpoints
+├── app.py                  # Modal app — HTTP endpoints (with Bearer auth)
 ├── src/
 │   ├── __init__.py
 │   ├── sp500.py            # S&P 500 ticker ↔ CIK lookup
 │   ├── edgar.py            # SEC EDGAR API interactions
 │   └── analyzer.py         # Claude AI analysis + webhook formatting
-├── n8n-workflow.json        # Importable n8n workflow
+├── n8n-workflow.json        # Importable n8n workflow (with auth headers)
+├── .env.example             # Template for local environment variables
+├── .gitignore
 └── README.md
 ```
 
@@ -172,6 +185,7 @@ Edit `edgar.py` to monitor additional filing types:
 
 ## Troubleshooting
 
+- **401/403 errors**: Missing or invalid Bearer token. Ensure `api-auth-token` Modal secret is set and `MODAL_AUTH_TOKEN` n8n env var matches.
 - **No filings returned**: Outside market hours / no recent S&P 500 8-Ks filed. Test with `minutes_back: 1440` (24 hours).
 - **SEC rate limiting**: The code includes 120ms delays between requests. If you still hit limits, increase `RATE_LIMIT_DELAY` in `edgar.py`.
 - **Modal timeout**: Complex filings may take longer. Increase the `timeout` in `app.py`.

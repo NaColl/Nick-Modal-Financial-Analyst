@@ -11,12 +11,15 @@ This is the "brain" that n8n triggers. A single HTTP POST kicks off:
 Deploy: modal deploy app.py
 Test locally: modal serve app.py
 
-The endpoint accepts POST requests with optional JSON body:
+The endpoint accepts POST requests with JSON body:
 {
     "minutes_back": 10,           // How far back to look (default: 10)
     "webhook_format": "discord",  // "discord" or "slack"
     "watchlist": ["AAPL", "MSFT"] // Optional: override S&P 500 filter
 }
+
+All endpoints require Bearer token authentication:
+  Authorization: Bearer <API_AUTH_TOKEN>
 
 Returns JSON:
 {
@@ -30,9 +33,9 @@ Returns JSON:
 """
 
 import modal
-import json
-import asyncio
+import os
 from datetime import datetime, timezone
+from fastapi import Header, HTTPException
 
 # Define the Modal app and image
 image = (
@@ -40,6 +43,7 @@ image = (
     .pip_install(
         "httpx>=0.27",
         "anthropic>=0.40",
+        "fastapi>=0.110",
     )
 )
 
@@ -49,25 +53,39 @@ app = modal.App("sec-filing-brain", image=image)
 src_mount = modal.Mount.from_local_dir("src", remote_path="/root/src")
 
 
+def _verify_auth(authorization: str | None) -> None:
+    """Verify Bearer token authentication. Raises HTTPException on failure."""
+    expected_token = os.environ.get("API_AUTH_TOKEN")
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Missing or invalid authorization header")
+    token = authorization.replace("Bearer ", "", 1)
+    if token != expected_token:
+        raise HTTPException(status_code=403, detail="Invalid authentication token")
+
+
 @app.function(
     mounts=[src_mount],
-    secrets=[modal.Secret.from_name("anthropic-api-key")],
-    timeout=120,  # 2 minutes max per invocation
+    secrets=[
+        modal.Secret.from_name("anthropic-api-key"),
+        modal.Secret.from_name("api-auth-token"),
+    ],
+    timeout=120,
 )
-@modal.web_endpoint(method="POST")
-async def analyze_filings(request: dict = {}):
+@modal.fastapi_endpoint(method="POST")
+async def analyze_filings(data: dict, authorization: str = Header(None)):
     """
     Main endpoint — poll EDGAR, filter, analyze, return.
 
     This is what n8n calls every 5 minutes.
     """
+    _verify_auth(authorization)
+
     import sys
     sys.path.insert(0, "/root")
 
     from src.sp500 import SP500Lookup
     from src.edgar import (
         fetch_recent_filings_rss,
-        get_company_filings,
         fetch_filing_text,
         get_xbrl_financials,
         extract_8k_items,
@@ -76,14 +94,13 @@ async def analyze_filings(request: dict = {}):
         analyze_filing,
         format_for_discord,
         format_for_slack,
-        FilingAnalysis,
     )
     from dataclasses import asdict
 
     # Parse request parameters
-    minutes_back = request.get("minutes_back", 10)
-    webhook_format = request.get("webhook_format", "discord")
-    custom_watchlist = request.get("watchlist", None)
+    minutes_back = data.get("minutes_back", 10)
+    webhook_format = data.get("webhook_format", "discord")
+    custom_watchlist = data.get("watchlist", None)
 
     # Initialize S&P 500 lookup
     lookup = SP500Lookup()
@@ -210,11 +227,14 @@ async def analyze_filings(request: dict = {}):
 
 @app.function(
     mounts=[src_mount],
-    secrets=[modal.Secret.from_name("anthropic-api-key")],
+    secrets=[
+        modal.Secret.from_name("anthropic-api-key"),
+        modal.Secret.from_name("api-auth-token"),
+    ],
     timeout=60,
 )
-@modal.web_endpoint(method="POST")
-async def analyze_single(request: dict = {}):
+@modal.fastapi_endpoint(method="POST")
+async def analyze_single(data: dict, authorization: str = Header(None)):
     """
     Analyze a single filing by ticker + accession number.
 
@@ -227,6 +247,8 @@ async def analyze_single(request: dict = {}):
         "webhook_format": "discord"
     }
     """
+    _verify_auth(authorization)
+
     import sys
     sys.path.insert(0, "/root")
 
@@ -244,11 +266,11 @@ async def analyze_single(request: dict = {}):
     )
     from dataclasses import asdict
 
-    ticker = request.get("ticker", "").upper()
-    webhook_format = request.get("webhook_format", "discord")
+    ticker = data.get("ticker", "").upper()
+    webhook_format = data.get("webhook_format", "discord")
 
     if not ticker:
-        return {"status": "error", "error": "ticker is required"}
+        raise HTTPException(status_code=400, detail="ticker is required")
 
     # Resolve CIK
     lookup = SP500Lookup()
@@ -256,12 +278,12 @@ async def analyze_single(request: dict = {}):
     cik = lookup.get_cik(ticker)
 
     if not cik:
-        return {"status": "error", "error": f"Could not resolve CIK for {ticker}"}
+        raise HTTPException(status_code=404, detail=f"Could not resolve CIK for {ticker}")
 
     # Get most recent 8-K filing
     filings = await get_company_filings(cik, form_type="8-K")
     if not filings:
-        return {"status": "error", "error": f"No 8-K filings found for {ticker}"}
+        raise HTTPException(status_code=404, detail=f"No 8-K filings found for {ticker}")
 
     target = filings[0]  # Most recent
 
@@ -295,10 +317,13 @@ async def analyze_single(request: dict = {}):
     return {"status": "ok", **result}
 
 
-# Health check endpoint
-@app.function()
-@modal.web_endpoint(method="GET")
-async def health():
+@app.function(
+    secrets=[modal.Secret.from_name("api-auth-token")],
+)
+@modal.fastapi_endpoint(method="GET")
+async def health(authorization: str = Header(None)):
+    """Health check endpoint."""
+    _verify_auth(authorization)
     return {
         "status": "healthy",
         "service": "sec-filing-brain",

@@ -1,0 +1,16 @@
+# Environment variables (may contain secrets)
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+
+# Modal
+.modal/
+
+# OS
+.DS_Store
+Thumbs.db

@@ -16,6 +16,7 @@ Output is structured JSON that n8n can route and format.
 
 import json
 import os
+from datetime import datetime, timezone
 from typing import Optional
 from dataclasses import dataclass, asdict
 

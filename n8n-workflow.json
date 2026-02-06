@@ -22,6 +22,15 @@
       "parameters": {
         "method": "POST",
         "url": "={{ $env.MODAL_BRAIN_URL || 'https://YOUR_MODAL_USERNAME--sec-filing-brain-analyze-filings.modal.run' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $env.MODAL_AUTH_TOKEN }}"
+            }
+          ]
+        },
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={\n  \"minutes_back\": 10,\n  \"webhook_format\": \"discord\"\n}",
@@ -101,6 +110,15 @@
       "parameters": {
         "method": "POST",
         "url": "={{ $env.MODAL_BRAIN_URL_SINGLE || 'https://YOUR_MODAL_USERNAME--sec-filing-brain-analyze-single.modal.run' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $env.MODAL_AUTH_TOKEN }}"
+            }
+          ]
+        },
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={\n  \"ticker\": \"{{ $json.body.ticker }}\",\n  \"webhook_format\": \"discord\"\n}",
