@@ -14,7 +14,7 @@ Test locally: modal serve app.py
 The endpoint accepts POST requests with JSON body:
 {
     "minutes_back": 10,           // How far back to look (default: 10)
-    "webhook_format": "discord",  // "discord" or "slack"
+    "webhook_format": "slack",    // "slack" or "discord"
     "watchlist": ["AAPL", "MSFT"] // Optional: override S&P 500 filter
 }
 
@@ -42,7 +42,7 @@ image = (
     modal.Image.debian_slim(python_version="3.12")
     .pip_install(
         "httpx>=0.27",
-        "anthropic>=0.40",
+        "google-generativeai>=0.8",
         "fastapi>=0.110",
     )
 )
@@ -66,7 +66,7 @@ def _verify_auth(authorization: str | None) -> None:
 @app.function(
     mounts=[src_mount],
     secrets=[
-        modal.Secret.from_name("anthropic-api-key"),
+        modal.Secret.from_name("gemini-api-key"),
         modal.Secret.from_name("api-auth-token"),
     ],
     timeout=120,
@@ -99,7 +99,7 @@ async def analyze_filings(data: dict, authorization: str = Header(None)):
 
     # Parse request parameters
     minutes_back = data.get("minutes_back", 10)
-    webhook_format = data.get("webhook_format", "discord")
+    webhook_format = data.get("webhook_format", "slack")
     custom_watchlist = data.get("watchlist", None)
 
     # Initialize S&P 500 lookup
@@ -228,7 +228,7 @@ async def analyze_filings(data: dict, authorization: str = Header(None)):
 @app.function(
     mounts=[src_mount],
     secrets=[
-        modal.Secret.from_name("anthropic-api-key"),
+        modal.Secret.from_name("gemini-api-key"),
         modal.Secret.from_name("api-auth-token"),
     ],
     timeout=60,
@@ -244,7 +244,7 @@ async def analyze_single(data: dict, authorization: str = Header(None)):
     {
         "ticker": "AAPL",
         "accession": "0000320193-24-000081",  // Optional — uses most recent if omitted
-        "webhook_format": "discord"
+        "webhook_format": "slack"
     }
     """
     _verify_auth(authorization)
@@ -267,7 +267,7 @@ async def analyze_single(data: dict, authorization: str = Header(None)):
     from dataclasses import asdict
 
     ticker = data.get("ticker", "").upper()
-    webhook_format = data.get("webhook_format", "discord")
+    webhook_format = data.get("webhook_format", "slack")
 
     if not ticker:
         raise HTTPException(status_code=400, detail="ticker is required")

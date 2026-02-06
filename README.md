@@ -1,6 +1,6 @@
 # SEC Filing Brain — S&P 500 8-K Earnings Monitor
 
-An automated system that monitors SEC EDGAR for new 8-K filings from S&P 500 companies, runs AI-powered analysis, and delivers actionable intelligence to Discord/Slack in real-time.
+An automated system that monitors SEC EDGAR for new 8-K filings from S&P 500 companies, runs AI-powered analysis with Gemini, and delivers actionable intelligence to Slack in real-time.
 
 ## Architecture
 
@@ -15,7 +15,7 @@ An automated system that monitors SEC EDGAR for new 8-K filings from S&P 500 com
 │                                         Yes  │  No     │
 │  ┌────────────┐   ┌───────────────┐   ┌──────▼───────┐ │
 │  │ Webhook    │──▶│ Single ticker │   │ Split items  │ │
-│  │ (manual)   │   │ analysis      │   │ → Discord    │ │
+│  │ (manual)   │   │ analysis      │   │ → Slack      │ │
 │  └────────────┘   └───────────────┘   └──────────────┘ │
 └─────────────────────────┬───────────────────────────────┘
                           │
@@ -27,14 +27,14 @@ An automated system that monitors SEC EDGAR for new 8-K filings from S&P 500 com
 │  2. Filter to S&P 500 companies only                    │
 │  3. Fetch full filing text (free, no API key)           │
 │  4. Pull XBRL structured financials (revenue, EPS, etc) │
-│  5. Claude Sonnet analysis → structured intelligence    │
-│  6. Return JSON + formatted webhook payloads            │
+│  5. Gemini Flash analysis → structured intelligence     │
+│  6. Return JSON + formatted Slack webhook payloads      │
 └─────────────────────────────────────────────────────────┘
 ```
 
 ## What You Get
 
-Every time an S&P 500 company files an 8-K with material content (earnings, acquisitions, management changes), you receive a Discord/Slack alert with:
+Every time an S&P 500 company files an 8-K with material content (earnings, acquisitions, management changes), you receive a Slack alert with:
 
 - **Headline**: Bloomberg-terminal-style one-liner
 - **Surprise Assessment**: Beat / Miss / Inline with magnitude
@@ -47,9 +47,9 @@ Every time an S&P 500 company files an 8-K with material content (earnings, acqu
 ## Prerequisites
 
 - [Modal](https://modal.com) account (free tier: $30/month credits)
-- [Anthropic API key](https://console.anthropic.com) (for Claude analysis)
+- [Google AI Studio API key](https://aistudio.google.com/apikey) (for Gemini analysis)
 - [n8n](https://n8n.io) instance (self-hosted or cloud)
-- Discord or Slack webhook URL
+- Slack incoming webhook URL
 
 ## Setup Guide
 
@@ -60,10 +60,10 @@ Every time an S&P 500 company files an 8-K with material content (earnings, acqu
 pip install modal
 
 # Authenticate
-modal token new
+modal token set --token-id <YOUR_TOKEN_ID> --token-secret <YOUR_TOKEN_SECRET>
 
-# Create the Anthropic API key secret in Modal
-modal secret create anthropic-api-key ANTHROPIC_API_KEY=sk-ant-your-key-here
+# Create the Gemini API key secret in Modal
+modal secret create gemini-api-key GEMINI_API_KEY=your-gemini-key-here
 
 # Generate a secure Bearer token for endpoint authentication
 openssl rand -hex 32
@@ -99,20 +99,21 @@ curl https://YOUR_USERNAME--sec-filing-brain-health.modal.run \
 curl -X POST https://YOUR_USERNAME--sec-filing-brain-analyze-filings.modal.run \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer YOUR_TOKEN" \
-  -d '{"minutes_back": 1440, "webhook_format": "discord"}'
+  -d '{"minutes_back": 1440, "webhook_format": "slack"}'
 
 # Test single ticker analysis
 curl -X POST https://YOUR_USERNAME--sec-filing-brain-analyze-single.modal.run \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer YOUR_TOKEN" \
-  -d '{"ticker": "AAPL", "webhook_format": "discord"}'
+  -d '{"ticker": "AAPL", "webhook_format": "slack"}'
 ```
 
-### Step 4: Discord Webhook Setup
+### Step 4: Slack Webhook Setup
 
-1. Open Discord → Server Settings → Integrations → Webhooks
-2. Create a new webhook in your desired channel
-3. Copy the webhook URL
+1. Go to [Slack API: Incoming Webhooks](https://api.slack.com/messaging/webhooks)
+2. Create a new Slack app (or use existing) → Enable Incoming Webhooks
+3. Add a webhook to your desired channel
+4. Copy the webhook URL (looks like `https://hooks.slack.com/services/T.../B.../xxx`)
 
 ### Step 5: n8n Workflow Setup
 
@@ -121,7 +122,7 @@ curl -X POST https://YOUR_USERNAME--sec-filing-brain-analyze-single.modal.run \
    - `MODAL_BRAIN_URL` = your Modal `analyze_filings` endpoint URL
    - `MODAL_BRAIN_URL_SINGLE` = your Modal `analyze_single` endpoint URL
    - `MODAL_AUTH_TOKEN` = the Bearer token you generated in Step 1
-   - `DISCORD_WEBHOOK_URL` = your Discord webhook URL
+   - `SLACK_WEBHOOK_URL` = your Slack incoming webhook URL
 3. Activate the workflow
 
 ### Step 6: Verify
@@ -139,7 +140,7 @@ sec-brain/
 │   ├── __init__.py
 │   ├── sp500.py            # S&P 500 ticker ↔ CIK lookup
 │   ├── edgar.py            # SEC EDGAR API interactions
-│   └── analyzer.py         # Claude AI analysis + webhook formatting
+│   └── analyzer.py         # Gemini AI analysis + webhook formatting
 ├── n8n-workflow.json        # Importable n8n workflow (with auth headers)
 ├── .env.example             # Template for local environment variables
 ├── .gitignore
@@ -158,8 +159,8 @@ sec-brain/
 ## Cost Estimate
 
 - **Modal**: ~$0.002-0.01 per invocation (free tier covers ~3000 invocations/month)
-- **Anthropic API**: ~$0.01-0.05 per filing analyzed (Sonnet pricing)
-- **Estimated monthly cost**: $5-15 during earnings season, ~$2 otherwise
+- **Gemini API**: ~$0.01-0.03 per filing analyzed (Flash pricing)
+- **Estimated monthly cost**: $3-10 during earnings season, ~$1 otherwise
 
 ## Customization
 
@@ -168,13 +169,13 @@ POST body to the brain endpoint:
 ```json
 {
   "minutes_back": 10,
-  "webhook_format": "discord",
+  "webhook_format": "slack",
   "watchlist": ["AAPL", "MSFT", "NVDA", "TSLA"]
 }
 ```
 
-### Switch to Slack
-Change `webhook_format` to `"slack"` and update the n8n webhook URL to your Slack incoming webhook.
+### Switch to Discord
+Change `webhook_format` to `"discord"` and set `DISCORD_WEBHOOK_URL` in n8n instead of `SLACK_WEBHOOK_URL`.
 
 ### Expand beyond 8-K earnings
 Edit `edgar.py` to monitor additional filing types:

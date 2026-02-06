@@ -33,7 +33,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\n  \"minutes_back\": 10,\n  \"webhook_format\": \"discord\"\n}",
+        "jsonBody": "={\n  \"minutes_back\": 10,\n  \"webhook_format\": \"slack\"\n}",
         "options": {
           "timeout": 120000
         }
@@ -86,14 +86,14 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ $env.DISCORD_WEBHOOK_URL || 'https://discord.com/api/webhooks/YOUR_WEBHOOK_ID/YOUR_WEBHOOK_TOKEN' }}",
+        "url": "={{ $env.SLACK_WEBHOOK_URL || 'https://hooks.slack.com/services/YOUR/SLACK/WEBHOOK' }}",
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify($json) }}",
         "options": {}
       },
-      "id": "discord-webhook",
-      "name": "Send to Discord",
+      "id": "slack-webhook",
+      "name": "Send to Slack",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [880, -80]
@@ -121,7 +121,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\n  \"ticker\": \"{{ $json.body.ticker }}\",\n  \"webhook_format\": \"discord\"\n}",
+        "jsonBody": "={\n  \"ticker\": \"{{ $json.body.ticker }}\",\n  \"webhook_format\": \"slack\"\n}",
         "options": {
           "timeout": 60000
         }
@@ -148,14 +148,14 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ $env.DISCORD_WEBHOOK_URL || 'https://discord.com/api/webhooks/YOUR_WEBHOOK_ID/YOUR_WEBHOOK_TOKEN' }}",
+        "url": "={{ $env.SLACK_WEBHOOK_URL || 'https://hooks.slack.com/services/YOUR/SLACK/WEBHOOK' }}",
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify($json.webhook_payload) }}",
         "options": {}
       },
-      "id": "discord-single",
-      "name": "Send Single to Discord",
+      "id": "slack-single",
+      "name": "Send Single to Slack",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [440, 300]
@@ -218,7 +218,7 @@
       "main": [
         [
           {
-            "node": "Send to Discord",
+            "node": "Send to Slack",
             "type": "main",
             "index": 0
           }
@@ -240,14 +240,14 @@
       "main": [
         [
           {
-            "node": "Send Single to Discord",
+            "node": "Send Single to Slack",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Send Single to Discord": {
+    "Send Single to Slack": {
       "main": [
         [
           {

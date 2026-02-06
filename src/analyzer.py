@@ -1,7 +1,7 @@
 """
 Filing Analyzer Module
 
-Takes raw filing data (text + XBRL financials) and uses Claude
+Takes raw filing data (text + XBRL financials) and uses Gemini
 to produce structured, actionable intelligence.
 
 The key insight: we don't just summarize. We:
@@ -20,7 +20,7 @@ from datetime import datetime, timezone
 from typing import Optional
 from dataclasses import dataclass, asdict
 
-import anthropic
+import google.generativeai as genai
 
 
 @dataclass
@@ -81,7 +81,7 @@ def build_analysis_prompt(
     items: list[str],
     filed_date: str,
 ) -> str:
-    """Build the analysis prompt for Claude."""
+    """Build the analysis prompt for Gemini."""
 
     # Format XBRL data for readability
     xbrl_summary = ""
@@ -160,7 +160,7 @@ async def analyze_filing(
     api_key: Optional[str] = None,
 ) -> FilingAnalysis:
     """
-    Analyze a filing using Claude and return structured intelligence.
+    Analyze a filing using Gemini and return structured intelligence.
 
     Args:
         ticker: Company ticker symbol
@@ -169,12 +169,17 @@ async def analyze_filing(
         xbrl_data: Structured financial data from XBRL API
         items: List of 8-K item numbers
         filed_date: Filing date string
-        api_key: Anthropic API key (falls back to ANTHROPIC_API_KEY env var)
+        api_key: Gemini API key (falls back to GEMINI_API_KEY env var)
 
     Returns:
         FilingAnalysis with structured intelligence
     """
-    client = anthropic.AsyncAnthropic(api_key=api_key or os.environ.get("ANTHROPIC_API_KEY"))
+    genai.configure(api_key=api_key or os.environ.get("GEMINI_API_KEY"))
+
+    model = genai.GenerativeModel(
+        "gemini-2.0-flash",  # Flash for speed/cost; Pro for deep analysis
+        system_instruction=ANALYSIS_SYSTEM_PROMPT,
+    )
 
     prompt = build_analysis_prompt(
         ticker=ticker,
@@ -185,15 +190,10 @@ async def analyze_filing(
         filed_date=filed_date,
     )
 
-    response = await client.messages.create(
-        model="claude-sonnet-4-5-20250514",  # Sonnet for speed/cost; Opus for deep analysis
-        max_tokens=2000,
-        system=ANALYSIS_SYSTEM_PROMPT,
-        messages=[{"role": "user", "content": prompt}],
-    )
+    response = await model.generate_content_async(prompt)
 
     # Parse response
-    response_text = response.content[0].text.strip()
+    response_text = response.text.strip()
     # Clean up any markdown artifacts
     if response_text.startswith("```"):
         response_text = response_text.split("\n", 1)[1]
